@@ -12,7 +12,7 @@
  *   --autoshort-repo <dir>   git checkout of the AutoShort app; reads src/app/api/mcp/tools*.ts at --ref (default origin/main) with `git show`
  *   --storyshort-repo <dir>  same for the StoryShort app
  *   registry/tools.json      checked-in snapshot (written by --write-snapshot), used when no checkout is given
- *   Default checkouts: AUTOSHORT_REPO / STORYSHORT_REPO env vars, else the maintainers' paths below.
+ *   Default checkouts: AUTOSHORT_REPO / STORYSHORT_REPO env vars; with neither, the snapshot is used.
  *
  * What it checks: SKILL.md frontmatter against https://agentskills.io/specification (name = folder name, description <= 1024,
  * compatibility <= 500, metadata strings, only the six allowed keys, no "claude"/"anthropic" in the name, no XML tags), that every tool
@@ -32,8 +32,8 @@ const flag = (n) => args.includes(n);
 const opt = (n, d) => (args.includes(n) ? args[args.indexOf(n) + 1] : d);
 
 const REF = opt('--ref', 'origin/main');
-const AUTOSHORT_REPO = opt('--autoshort-repo', process.env.AUTOSHORT_REPO || '/Users/kienpt/workspace/web3/autoshorts');
-const STORYSHORT_REPO = opt('--storyshort-repo', process.env.STORYSHORT_REPO || '/Users/kienpt/workspace/web3/storyshort');
+const AUTOSHORT_REPO = opt('--autoshort-repo', process.env.AUTOSHORT_REPO || '');
+const STORYSHORT_REPO = opt('--storyshort-repo', process.env.STORYSHORT_REPO || '');
 const SNAPSHOT = path.join(PACK_ROOT, 'registry/tools.json');
 
 const ALLOWED_FIELDS = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools'];
@@ -59,7 +59,7 @@ function git(repo, argv) {
 }
 
 function gitToolSources(repo) {
-  if (!fs.existsSync(repo)) return null;
+  if (!repo || !fs.existsSync(repo)) return null;
   const list = git(repo, ['ls-tree', '-r', '--name-only', REF, '--', 'src/app/api/mcp']);
   if (list === null) return null;
   const files = list.split('\n').filter((f) => /\/tools[a-z-]*\.ts$/.test(f));
@@ -89,12 +89,12 @@ function loadRegistry() {
   const as = gitToolSources(AUTOSHORT_REPO);
   if (as) {
     out.autoshort = autoshortRegistry(as);
-    out.source.autoshort = `git ${AUTOSHORT_REPO} ${REF}@${sha(AUTOSHORT_REPO)}`;
+    out.source.autoshort = `git ${path.basename(AUTOSHORT_REPO)} ${REF}@${sha(AUTOSHORT_REPO)}`;
   }
   const ss = gitToolSources(STORYSHORT_REPO);
   if (ss) {
     out.storyshort = storyshortRegistry(ss);
-    out.source.storyshort = `git ${STORYSHORT_REPO} ${REF}@${sha(STORYSHORT_REPO)}`;
+    out.source.storyshort = `git ${path.basename(STORYSHORT_REPO)} ${REF}@${sha(STORYSHORT_REPO)}`;
   }
   if (flag('--write-snapshot')) {
     if (!out.autoshort || !out.storyshort) {
@@ -448,6 +448,12 @@ export async function validatePack(root, registry, opts = {}) {
     if (r.error) error(`--cli: could not run claude: ${r.error.message}`);
     else if (r.status !== 0) error(`--cli: claude plugin validate failed:\n${r.stdout}${r.stderr}`);
     else notes.push('claude plugin validate --strict: passed');
+  }
+
+  // Published files must not carry a local home path (it leaks the author's machine layout).
+  for (const rel of ['registry/tools.json', 'scripts/validate.mjs']) {
+    const f = path.join(ROOT, rel);
+    if (fs.existsSync(f) && /\/(Users|home)\/\w/.test(fs.readFileSync(f, 'utf8'))) error(`${rel}: contains a local home path; use a relative path`);
   }
 
   return { errors: [...errors], warnings: [...warnings], notes: [...notes], skills: skillDirs, counts: { autoshort: AS.size, storyshort: SS.size } };
