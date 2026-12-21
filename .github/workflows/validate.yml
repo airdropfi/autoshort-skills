@@ -5,6 +5,8 @@ on:
   pull_request:
   schedule:
     - cron: "17 5 * * 1"
+permissions:
+  contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest

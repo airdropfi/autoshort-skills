@@ -1,7 +1,7 @@
 {
   "generatedFrom": {
-    "autoshort": "git /Users/kienpt/workspace/web3/autoshorts origin/main@a597c2807",
-    "storyshort": "git /Users/kienpt/workspace/web3/storyshort origin/main@5cd92985d"
+    "autoshort": "git autoshorts origin/main@a597c2807",
+    "storyshort": "git storyshort origin/main@5cd92985d"
   },
   "autoshort": {
     "tools": [
